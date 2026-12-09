@@ -4,17 +4,22 @@
   "description": "",
   "main": "src/index.ts",
   "scripts": {
+    "docker:up": "docker-compose up -d",
+    "docker:down": "docker-compose down",
+    "docker:logs": "docker-compose logs -f postgres",
     "start": "node --env-file .env src/index.ts",
     "dev": "node --watch --inspect --env-file .env src/index.ts",
     "test:e2e:dev": "node --inspect --env-file .env --test --watch tests/**/*e2e.test.ts",
     "test:e2e": "node --inspect --env-file .env --test tests/**/*e2e.test.ts",
-    "langgraph:serve": "npx @langchain/langgraph-cli dev"
+    "langgraph:serve": "npx @langchain/langgraph-cli dev",
+    "chat:lara": "node --experimental-strip-types --env-file .env src/index.ts --user lara"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@langchain/langgraph-checkpoint-postgres": "^1.0.0",
     "@langchain/openai": "^1.6.2",
     "fastify": "^5.12.5",
     "langchain": "^1.5.15",

@@ -14,13 +14,13 @@ Intenções suportadas:
 
 Catálogo mock:
 
-| ID | Produto | Categoria | Preço |
-| --- | --- | --- | --- |
-| 1 | Arroz Tipo 1 5kg | Mercearia | R$ 28,90 |
-| 2 | Feijão Carioca 1kg | Mercearia | R$ 7,50 |
-| 3 | Leite Integral 1L | Laticínios | R$ 5,29 |
-| 4 | Café Torrado e Moído 500g | Matinais | R$ 18,40 |
-| 5 | Azeite de Oliva Extra Virgem 500ml | Óleos e Temperos | R$ 42,90 |
+| ID  | Produto                            | Categoria        | Preço    |
+| --- | ---------------------------------- | ---------------- | -------- |
+| 1   | Arroz Tipo 1 5kg                   | Mercearia        | R$ 28,90 |
+| 2   | Feijão Carioca 1kg                 | Mercearia        | R$ 7,50  |
+| 3   | Leite Integral 1L                  | Laticínios       | R$ 5,29  |
+| 4   | Café Torrado e Moído 500g          | Matinais         | R$ 18,40 |
+| 5   | Azeite de Oliva Extra Virgem 500ml | Óleos e Temperos | R$ 42,90 |
 
 ```mermaid
 flowchart LR
@@ -47,14 +47,16 @@ cp .env.example .env
 
 Preencha `.env`:
 
-| Variável | Obrigatória | Descrição |
-| --- | --- | --- |
-| `OPENROUTER_API_KEY` | Sim | Chave da API OpenRouter |
-| `LANGSMITH_API_KEY` | Não | Tracing no LangSmith |
-| `LANGCHAIN_TRACING_V2` | Não | `true` para habilitar tracing |
-| `LANGCHAIN_PROJECT` | Não | Nome do projeto no LangSmith, por exemplo `supermarket-ai-agent` |
+| Variável               | Obrigatória | Descrição                                                        |
+| ---------------------- | ----------- | ---------------------------------------------------------------- |
+| `OPENROUTER_API_KEY`   | Sim         | Chave da API OpenRouter                                          |
+| `LANGSMITH_API_KEY`    | Não         | Tracing no LangSmith                                             |
+| `LANGCHAIN_TRACING_V2` | Não         | `true` para habilitar tracing                                    |
+| `LANGCHAIN_PROJECT`    | Não         | Nome do projeto no LangSmith, por exemplo `supermarket-ai-agent` |
 
 O modelo usado está em `src/config.ts`: `nvidia/nemotron-3-super-120b-a12b:free`.
+
+Para escolher um novo modelo, sempre [escolha](https://openrouter.ai/models?max_price=0&output_modalities=text&supported_parameters=response_format,structured_outputs&input_modalities=text) um com suporte a response_format e structured_outputs.
 
 ## Como rodar
 
@@ -100,16 +102,16 @@ A resposta é o estado do grafo (mensagens, `intent`, dados do produto ou do car
 
 ## Estrutura
 
-| Caminho | Função |
-| --- | --- |
-| `src/index.ts` | Sobe o Fastify na porta 3000 |
-| `src/server.ts` | Rota `POST /chat` e invocação do grafo |
-| `src/config.ts` | Configuração do modelo OpenRouter |
-| `src/graph/` | Grafo LangGraph, factory e nós |
-| `src/services/` | `MarketService` (catálogo/carrinho) e `OpenRouterService` |
-| `src/prompts/v1/` | Prompts de intenção e de mensagem |
-| `tests/` | Testes e2e com o test runner do Node |
-| `langgraph.json` | Registro do grafo para o LangGraph CLI |
+| Caminho           | Função                                                    |
+| ----------------- | --------------------------------------------------------- |
+| `src/index.ts`    | Sobe o Fastify na porta 3000                              |
+| `src/server.ts`   | Rota `POST /chat` e invocação do grafo                    |
+| `src/config.ts`   | Configuração do modelo OpenRouter                         |
+| `src/graph/`      | Grafo LangGraph, factory e nós                            |
+| `src/services/`   | `MarketService` (catálogo/carrinho) e `OpenRouterService` |
+| `src/prompts/v1/` | Prompts de intenção e de mensagem                         |
+| `tests/`          | Testes e2e com o test runner do Node                      |
+| `langgraph.json`  | Registro do grafo para o LangGraph CLI                    |
 
 ## Testes
 

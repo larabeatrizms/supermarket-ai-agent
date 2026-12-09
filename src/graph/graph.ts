@@ -6,10 +6,12 @@ import { createFindProductNode } from "./nodes/findProductNode.ts";
 import { createGetCartNode } from "./nodes/getCartNode.ts";
 import { createIdentifyIntentNode } from "./nodes/identifyIntentNode.ts";
 import { createMessageGeneratorNode } from "./nodes/messageGeneratorNode.ts";
+import { createSavePreferencesNode } from "./nodes/savePreferencesNode.ts";
 
 import { z } from "zod/v3";
 import { OpenRouterService } from "../services/openRouterService.ts";
 import { MarketService } from "../services/marketService.ts";
+import { MemoryService } from "../services/memoryService.ts";
 
 const MarketStateAnnotation = z.object({
   messages: withLangGraph(z.custom<BaseMessage[]>(), MessagesZodMeta),
@@ -22,6 +24,9 @@ const MarketStateAnnotation = z.object({
   productData: z.any().optional(),
   cartData: z.any().optional(),
 
+  extractedPreferences: z.any().optional(),
+  userId: z.string().optional(),
+
   error: z.string().optional(),
 });
 
@@ -30,6 +35,7 @@ export type GraphState = z.infer<typeof MarketStateAnnotation>;
 export function buildMarketGraph(
   llmClient: OpenRouterService,
   marketService: MarketService,
+  memoryService: MemoryService,
 ) {
   // Build workflow graph
   const workflow = new StateGraph({
@@ -39,6 +45,7 @@ export function buildMarketGraph(
     .addNode("findProduct", createFindProductNode(marketService))
     .addNode("getCart", createGetCartNode(marketService))
     .addNode("message", createMessageGeneratorNode(llmClient))
+    .addNode("saveClientPreferences", createSavePreferencesNode(memoryService))
 
     // Flow
     .addEdge(START, "identifyIntent")
@@ -63,7 +70,11 @@ export function buildMarketGraph(
 
     .addEdge("findProduct", "message")
     .addEdge("getCart", "message")
-    .addEdge("message", END);
+    .addEdge("message", "saveClientPreferences")
+    .addEdge("saveClientPreferences", END);
 
-  return workflow.compile();
+  return workflow.compile({
+    checkpointer: memoryService.checkpointer,
+    store: memoryService.store,
+  });
 }

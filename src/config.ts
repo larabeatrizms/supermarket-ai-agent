@@ -10,6 +10,10 @@ export type ModelConfig = {
     };
   };
 
+  memory: {
+    dbUri: string;
+  };
+
   models: string[];
   temperature: number;
 };
@@ -25,13 +29,17 @@ export const config: ModelConfig = {
   xTitle: "IA Devs - Prompt Chaining Article Generator",
   models: [
     // https://openrouter.ai/models?fmt=cards&max_price=0&supported_parameters=response_format
-    "nvidia/nemotron-3-super-120b-a12b:free",
+    "nvidia/nemotron-3.5-super-vl:free",
   ],
   provider: {
     sort: {
       by: "throughput", // Route to model with highest throughput (fastest response)
       partition: "none",
     },
+  },
+  memory: {
+    dbUri:
+      "postgresql://postgres:mysecretpassword@localhost:5432/supermarket_agent",
   },
   temperature: 0.7,
 };

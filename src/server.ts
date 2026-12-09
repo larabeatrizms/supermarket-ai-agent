@@ -3,9 +3,8 @@ import { buildGraph } from "./graph/factory.ts";
 
 import Fastify from "fastify";
 
-const graph = buildGraph();
-
-export const createServer = () => {
+export const createServer = async () => {
+  const graph = await buildGraph();
   const app = Fastify();
 
   app.post(

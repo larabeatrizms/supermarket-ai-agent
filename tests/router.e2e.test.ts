@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "../src/server.ts";
 
-const app = createServer();
+const app = await createServer();
 
 async function makeARequest(question: string) {
   return await app.inject({
