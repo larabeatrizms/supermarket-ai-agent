@@ -3,30 +3,45 @@ import {
   getUserPromptTemplate,
   MessageSchema,
 } from "../../prompts/v1/messageGenerator.ts";
+import { cartTotal } from "../../services/marketService.ts";
 import { OpenRouterService } from "../../services/openRouterService.ts";
 import type { GraphState } from "../graph.ts";
 import { AIMessage } from "langchain";
+
+function scenarioFor(state: GraphState): string {
+  if (state.intent === "unknown" || !state.intent) return "unknown";
+
+  if (state.intent === "checkout" && state.actionSuccess) {
+    return state.order?.status === "confirmed"
+      ? "checkout_confirmed"
+      : "checkout_pending";
+  }
+
+  const outcome = state.actionSuccess ? "success" : "error";
+  return `${state.intent}_${outcome}`;
+}
 
 export function createMessageGeneratorNode(llmClient: OpenRouterService) {
   return async (state: GraphState): Promise<Partial<GraphState>> => {
     console.log(`💬 Generating response message...`);
 
     try {
-      const hasSucceeded = state.actionSuccess ? "success" : "error";
-      const scenario = `${state.intent ?? "unknown"}_${hasSucceeded}`;
+      const cart = state.cart ?? [];
+      const scenario = scenarioFor(state);
       const details = {
+        clientName: state.clientName,
         productId: state.productId,
-        productData: state.productData,
-        cartData: state.cartData,
-        error: state.error,
+        quantity: state.quantity,
+        searchResult: state.searchResult,
+        cart,
+        total: cartTotal(cart),
+        order: state.order,
+        error: state.actionError ?? state.error,
       };
 
-      const systemPrompt = getSystemPrompt();
-      const userPrompt = getUserPromptTemplate({ scenario, details });
-
       const result = await llmClient.generateStructured(
-        systemPrompt,
-        userPrompt,
+        getSystemPrompt(),
+        getUserPromptTemplate({ scenario, details }),
         MessageSchema,
       );
       console.log(
@@ -34,22 +49,21 @@ export function createMessageGeneratorNode(llmClient: OpenRouterService) {
         result.data?.message ?? result.data ?? result,
       );
 
-      if (result.error) {
+      if (!result.success || !result.data?.message) {
         console.log(`⚠️  Message generation failed: ${result.error}`);
         return {
-          messages: [...state.messages, new AIMessage("Desculpe, errei!")],
+          messages: [new AIMessage("Desculpe, não consegui responder agora.")],
         };
       }
 
       return {
-        messages: [...state.messages, new AIMessage(result.data!.message)],
+        messages: [new AIMessage(result.data.message)],
       };
     } catch (error) {
       console.error("❌ Error in messageGenerator node:", error);
       return {
         messages: [
-          ...state.messages,
-          new AIMessage("An error occurred while processing your request."),
+          new AIMessage("Desculpe, não consegui responder agora."),
         ],
       };
     }

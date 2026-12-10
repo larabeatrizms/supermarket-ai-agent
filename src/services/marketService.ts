@@ -1,4 +1,28 @@
-export const products = [
+import { z } from "zod/v3";
+
+export const ProductSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  category: z.string(),
+  price: z.number(),
+});
+
+export type Product = z.infer<typeof ProductSchema>;
+
+export const CartItemSchema = z.object({
+  productId: z.number(),
+  name: z.string(),
+  price: z.number(),
+  quantity: z.number(),
+});
+
+export type CartItem = z.infer<typeof CartItemSchema>;
+
+export const CartActionSchema = z.enum(["add", "remove", "setQuantity"]);
+
+export type CartAction = z.infer<typeof CartActionSchema>;
+
+export const products: Product[] = [
   {
     id: 1,
     name: "Arroz Tipo 1 5kg",
@@ -31,30 +55,102 @@ export const products = [
   },
 ];
 
-const cart: object[] = [];
+export function cartTotal(cart: CartItem[]): number {
+  const total = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  return Math.round(total * 100) / 100;
+}
+
+function normalize(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "");
+}
 
 export class MarketService {
-  getProducts() {
+  getProducts(): Product[] {
     return products;
   }
 
-  getProduct(productId: number) {
-    const product = products.find((product) => product.id === productId);
-    if (!product) {
-      throw new Error("Produto não encontrado");
+  findById(productId: number): Product | undefined {
+    return products.find((product) => product.id === productId);
+  }
+
+  matchProducts(text: string): Product[] {
+    const normalized = normalize(text);
+    return products.filter((product) => {
+      const token = normalize(product.name).split(" ")[0] ?? "";
+      return token.length > 3 && normalized.includes(token);
+    });
+  }
+
+  resolveProduct(input: {
+    text?: string;
+    productId?: number | null;
+    fallback?: Product | null;
+  }): { product?: Product; ambiguous: boolean } {
+    const matches = input.text ? this.matchProducts(input.text) : [];
+    if (matches.length > 1) {
+      return { ambiguous: true };
     }
-    return product;
+    if (matches.length === 1) {
+      return { product: matches[0], ambiguous: false };
+    }
+    if (typeof input.productId === "number") {
+      const product = this.findById(input.productId);
+      if (product) {
+        return { product, ambiguous: false };
+      }
+    }
+    if (input.fallback) {
+      return { product: input.fallback, ambiguous: false };
+    }
+    return { ambiguous: false };
   }
 
-  getProductsByCategory(category: string) {
-    return products.filter((product) => product.category === category);
+  addItem(cart: CartItem[], product: Product, quantity: number): CartItem[] {
+    const qty = Math.max(1, Math.round(quantity));
+    const existing = cart.find((item) => item.productId === product.id);
+    if (!existing) {
+      return [
+        ...cart,
+        {
+          productId: product.id,
+          name: product.name,
+          price: product.price,
+          quantity: qty,
+        },
+      ];
+    }
+
+    return cart.map((item) =>
+      item.productId === product.id
+        ? { ...item, quantity: item.quantity + qty }
+        : item,
+    );
   }
 
-  addProductToCart(product: any) {
-    cart.push(product);
+  updateItem(
+    cart: CartItem[],
+    productId: number,
+    action: Exclude<CartAction, "add">,
+    quantity?: number | null,
+  ): CartItem[] {
+    if (action === "remove") {
+      return cart.filter((item) => item.productId !== productId);
+    }
+
+    const qty = Math.round(quantity ?? 0);
+    if (qty <= 0) {
+      return cart.filter((item) => item.productId !== productId);
+    }
+
+    return cart.map((item) =>
+      item.productId === productId ? { ...item, quantity: qty } : item,
+    );
   }
 
-  getCart() {
-    return cart;
+  total(cart: CartItem[]): number {
+    return cartTotal(cart);
   }
 }

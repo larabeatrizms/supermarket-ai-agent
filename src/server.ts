@@ -13,22 +13,31 @@ export const createServer = async () => {
       schema: {
         body: {
           type: "object",
-          required: ["question"],
+          required: ["question", "userId"],
           properties: {
             question: { type: "string", minLength: 1 },
+            userId: { type: "string", minLength: 1 },
           },
         },
       },
     },
     async function (request, reply) {
       try {
-        const { question } = request.body as {
+        const { question, userId } = request.body as {
           question: string;
+          userId: string;
         };
 
-        const response = await graph.invoke({
-          messages: [new HumanMessage(question)],
-        });
+        const response = await graph.invoke(
+          {
+            messages: [new HumanMessage(question)],
+            userId,
+          },
+          {
+            configurable: { thread_id: userId },
+            context: { userId },
+          },
+        );
 
         return response;
       } catch (error) {

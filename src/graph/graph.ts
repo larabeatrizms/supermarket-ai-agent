@@ -1,33 +1,54 @@
 import { StateGraph, START, END, MessagesZodMeta } from "@langchain/langgraph";
 import { withLangGraph } from "@langchain/langgraph/zod";
 import type { BaseMessage } from "@langchain/core/messages";
+import { z } from "zod/v3";
 
-import { createFindProductNode } from "./nodes/findProductNode.ts";
+import { createAddToCartNode } from "./nodes/addToCartNode.ts";
+import { createCheckoutNode } from "./nodes/checkoutNode.ts";
 import { createGetCartNode } from "./nodes/getCartNode.ts";
 import { createIdentifyIntentNode } from "./nodes/identifyIntentNode.ts";
+import { createLoadClientNode } from "./nodes/loadClientNode.ts";
 import { createMessageGeneratorNode } from "./nodes/messageGeneratorNode.ts";
-import { createSavePreferencesNode } from "./nodes/savePreferencesNode.ts";
-
-import { z } from "zod/v3";
+import { createSaveClientNode } from "./nodes/savePreferencesNode.ts";
+import { createSearchProductNode } from "./nodes/searchProductNode.ts";
+import { createUpdateCartNode } from "./nodes/updateCartNode.ts";
+import { IntentNameSchema } from "../prompts/v1/identifyIntent.ts";
 import { OpenRouterService } from "../services/openRouterService.ts";
-import { MarketService } from "../services/marketService.ts";
+import {
+  CartActionSchema,
+  CartItemSchema,
+  MarketService,
+  ProductSchema,
+} from "../services/marketService.ts";
 import { MemoryService } from "../services/memoryService.ts";
+
+export const OrderSchema = z.object({
+  items: z.array(CartItemSchema),
+  total: z.number(),
+  status: z.enum(["pending", "confirmed"]),
+});
+
+export type Order = z.infer<typeof OrderSchema>;
 
 const MarketStateAnnotation = z.object({
   messages: withLangGraph(z.custom<BaseMessage[]>(), MessagesZodMeta),
 
-  intent: z.enum(["getCart", "findProduct", "unknown"]).optional(),
-  productId: z.number().optional(),
-
-  actionSuccess: z.boolean().optional(),
-  actionError: z.string().optional(),
-  productData: z.any().optional(),
-  cartData: z.any().optional(),
-
-  extractedPreferences: z.any().optional(),
+  intent: IntentNameSchema.optional(),
   userId: z.string().optional(),
+  clientName: z.string().nullable().optional(),
 
-  error: z.string().optional(),
+  productId: z.number().nullable().optional(),
+  quantity: z.number().nullable().optional(),
+  cartAction: CartActionSchema.nullable().optional(),
+  confirmCheckout: z.boolean().optional(),
+
+  cart: z.array(CartItemSchema).optional(),
+  searchResult: ProductSchema.nullable().optional(),
+  order: OrderSchema.nullable().optional(),
+
+  actionSuccess: z.boolean().nullable().optional(),
+  actionError: z.string().nullable().optional(),
+  error: z.string().nullable().optional(),
 });
 
 export type GraphState = z.infer<typeof MarketStateAnnotation>;
@@ -37,24 +58,30 @@ export function buildMarketGraph(
   marketService: MarketService,
   memoryService: MemoryService,
 ) {
-  // Build workflow graph
   const workflow = new StateGraph({
     stateSchema: MarketStateAnnotation,
   })
+    .addNode("loadClient", createLoadClientNode(memoryService))
     .addNode("identifyIntent", createIdentifyIntentNode(llmClient))
-    .addNode("findProduct", createFindProductNode(marketService))
-    .addNode("getCart", createGetCartNode(marketService))
+    .addNode("searchProduct", createSearchProductNode(marketService))
+    .addNode("addToCart", createAddToCartNode(marketService))
+    .addNode("updateCart", createUpdateCartNode(marketService))
+    .addNode("getCart", createGetCartNode())
+    .addNode("checkout", createCheckoutNode(marketService))
     .addNode("message", createMessageGeneratorNode(llmClient))
-    .addNode("saveClientPreferences", createSavePreferencesNode(memoryService))
+    .addNode("saveClient", createSaveClientNode(memoryService))
 
-    // Flow
-    .addEdge(START, "identifyIntent")
-
-    // Route based on intent
+    .addEdge(START, "loadClient")
+    .addEdge("loadClient", "identifyIntent")
     .addConditionalEdges(
       "identifyIntent",
       (state: GraphState): string => {
-        if (state.error || !state.intent || state.intent === "unknown") {
+        if (
+          state.error ||
+          !state.intent ||
+          state.intent === "unknown" ||
+          state.intent === "greet"
+        ) {
           return "message";
         }
 
@@ -62,16 +89,21 @@ export function buildMarketGraph(
         return state.intent;
       },
       {
-        findProduct: "findProduct",
+        searchProduct: "searchProduct",
+        addToCart: "addToCart",
+        updateCart: "updateCart",
         getCart: "getCart",
+        checkout: "checkout",
         message: "message",
       },
     )
-
-    .addEdge("findProduct", "message")
+    .addEdge("searchProduct", "message")
+    .addEdge("addToCart", "message")
+    .addEdge("updateCart", "message")
     .addEdge("getCart", "message")
-    .addEdge("message", "saveClientPreferences")
-    .addEdge("saveClientPreferences", END);
+    .addEdge("checkout", "message")
+    .addEdge("message", "saveClient")
+    .addEdge("saveClient", END);
 
   return workflow.compile({
     checkpointer: memoryService.checkpointer,

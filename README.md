@@ -1,15 +1,19 @@
 # supermarket-ai-agent
 
-Agente de supermercado em TypeScript: API HTTP com Fastify e um grafo LangGraph. O LLM (via OpenRouter) classifica a intenção da pergunta, o serviço de mercado consulta um catálogo em memória e, quando a intenção é encontrar um produto, adiciona o item ao carrinho. No fim, o LLM gera uma resposta em português.
+Agente de supermercado em TypeScript: API HTTP com Fastify e um grafo LangGraph. Cada `POST /chat` continua a conversa de um `userId`. O LLM classifica uma intenção, os nodes de compra leem ou alteram o carrinho daquele cliente e, no fim, o LLM responde em português.
 
-O catálogo e o carrinho existem só na memória do processo. Não há persistência: ao reiniciar o servidor, o carrinho volta vazio.
+O catálogo é fixo no processo. O carrinho e o histórico ficam no Postgres, um thread por `userId`.
 
 ## O que o agente faz
 
 Intenções suportadas:
 
-- `findProduct` — associa o produto pedido ao catálogo e **adiciona ao carrinho**
-- `getCart` — lista o carrinho atual
+- `greet` — saudação, recupera nome e carrinho
+- `searchProduct` — descreve um produto do catálogo, sem colocar no carrinho
+- `addToCart` — adiciona um produto, com quantidade
+- `updateCart` — remove um item ou troca a quantidade
+- `getCart` — lista o carrinho e o total
+- `checkout` — resume o pedido e, na confirmação, grava o pedido e esvazia o carrinho
 - `unknown` — recusa pedidos fora do domínio (clima, assuntos gerais, etc.)
 
 Catálogo mock:
@@ -24,12 +28,19 @@ Catálogo mock:
 
 ```mermaid
 flowchart LR
-  Chat["POST /chat"] --> IdentifyIntent
-  IdentifyIntent -->|findProduct| FindProduct
+  Chat["POST /chat"] --> LoadClient --> IdentifyIntent
+  IdentifyIntent -->|searchProduct| SearchProduct
+  IdentifyIntent -->|addToCart| AddToCart
+  IdentifyIntent -->|updateCart| UpdateCart
   IdentifyIntent -->|getCart| GetCart
-  IdentifyIntent -->|unknown_or_error| Message
-  FindProduct --> Message
+  IdentifyIntent -->|checkout| Checkout
+  IdentifyIntent -->|greet_or_unknown| Message
+  SearchProduct --> Message
+  AddToCart --> Message
+  UpdateCart --> Message
   GetCart --> Message
+  Checkout --> Message
+  Message --> SaveClient
 ```
 
 ## Pré-requisitos
@@ -80,13 +91,13 @@ Sobe o LangGraph CLI (grafo `supermarket_ai_agent` definido em `langgraph.json`)
 
 ## API
 
-`POST /chat` — body JSON com `question` (string não vazia).
+`POST /chat` — body JSON com `userId` e `question` (strings não vazias). O `userId` é o `thread_id` da conversa.
 
 ```bash
 curl \
   -X POST \
   -H 'Content-Type: application/json' \
-  --data '{"question": "Quero feijão carioca"}' \
+  --data '{"userId":"lara","question":"Tem feijão carioca?"}' \
   localhost:3000/chat
 ```
 
@@ -94,7 +105,7 @@ curl \
 curl \
   -X POST \
   -H 'Content-Type: application/json' \
-  --data '{"question": "Qual meu carrinho atual"}' \
+  --data '{"userId":"lara","question":"Qual meu carrinho atual"}' \
   localhost:3000/chat
 ```
 
@@ -108,7 +119,7 @@ A resposta é o estado do grafo (mensagens, `intent`, dados do produto ou do car
 | `src/server.ts`   | Rota `POST /chat` e invocação do grafo                    |
 | `src/config.ts`   | Configuração do modelo OpenRouter                         |
 | `src/graph/`      | Grafo LangGraph, factory e nós                            |
-| `src/services/`   | `MarketService` (catálogo/carrinho) e `OpenRouterService` |
+| `src/services/`   | `MarketService` (catálogo), `MemoryService` (carrinho por cliente) e `OpenRouterService` |
 | `src/prompts/v1/` | Prompts de intenção e de mensagem                         |
 | `tests/`          | Testes e2e com o test runner do Node                      |
 | `langgraph.json`  | Registro do grafo para o LangGraph CLI                    |
@@ -122,4 +133,4 @@ npm run test:e2e
 npm run test:e2e:dev
 ```
 
-Vários casos em `tests/router.e2e.test.ts` estão com `it.skip`. O caso ativo cobre `getCart`.
+Os testes de jornada do carrinho, sem LLM, estão em `tests/cartJourney.test.ts`. Os e2e em `tests/router.e2e.test.ts` dependem de `.env`, Postgres e do LLM.
